@@ -1,0 +1,3 @@
+pandas
+openpyxl  # only needed for --filetype XLSX
+# sense-hat  # optional, only on a Raspberry Pi with a Sense HAT
