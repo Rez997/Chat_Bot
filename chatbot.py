@@ -5,6 +5,7 @@ import random
 import json
 import re
 import os
+import threading
 import pandas as pd
 try:
     from sense_hat import SenseHat
@@ -35,7 +36,7 @@ def show_right():
 
 def show_wrong():
     if not SENSE_HAT_AVAILABLE:
-     return
+        return
     R = (255, 0, 0)
     O = (0, 0, 0)
     cross = [
@@ -53,32 +54,29 @@ def show_wrong():
     sense.clear()
 
 def show_score(score, total):
-     if not SENSE_HAT_AVAILABLE:
-      return
-     message = f"Score: {score}/{total}"
-     sense.show_message(message, scroll_speed=0.08, text_colour=(0, 255, 255))
+    if not SENSE_HAT_AVAILABLE:
+        return
+    message = f"Score: {score}/{total}"
+    sense.show_message(message, scroll_speed=0.08, text_colour=(0, 255, 255))
 
 def show_temperature():
     if not SENSE_HAT_AVAILABLE:
-     return
+        return
     temp = sense.get_temperature()
     temp = round(temp, 1)
     sense.show_message(f"{temp}C", scroll_speed=0.08, text_colour=(255, 165, 0))
 
 def show_temperature_static():
     if not SENSE_HAT_AVAILABLE:
-     return
+        return
     temp = sense.get_temperature()
     temp = round(temp, 1)
-    # Show as two digits or int part if you prefer
     sense.show_message(f"{int(temp)}C", scroll_speed=0.05, text_colour=(255, 165, 0))
 
-import threading  # make sure this is imported at the top with the others
-
 def scroll_temperature_forever(stop_event):
-    if not SENSE_HAT_AVAILABLE:
-     return
     """Continuously scrolls temperature until stop_event is set."""
+    if not SENSE_HAT_AVAILABLE:
+        return
     while not stop_event.is_set():
         temp = sense.get_temperature()
         temp = round(temp, 1)
@@ -90,8 +88,44 @@ def scroll_temperature_forever(stop_event):
 
 QUESTION_FILE = 'questions.json'
 
-# Default hardcoded questions
-questions = {}
+# Built-in questions and answers (always available, even without questions.json)
+questions = {
+    "what is your name": [
+        "I am the Ostfalia student chatbot.",
+        "You can call me ChatBot. I help students at Ostfalia."
+    ],
+    "what is your age": [
+        "I am a program, so I have no age. I was written in 2025."
+    ],
+    "where do you live": [
+        "I live on a Raspberry Pi, but I can run on any computer with Python."
+    ],
+    "what are you study in germany": [
+        "I am a student project at Ostfalia Hochschule, Germany."
+    ],
+    "how is the weather today": [
+        "I cannot check the weather online. With a Sense HAT, I show the room temperature on the LED display."
+    ],
+    "what is python": [
+        "Python is an easy and popular programming language.",
+        "Python is a programming language used for data science, web and automation."
+    ],
+    "how do you know python": [
+        "I am written in Python!"
+    ],
+    "how do you find python language": [
+        "Python is easy to read and has many useful libraries."
+    ],
+    "what can i do with chatbot": [
+        "You can ask questions, choose a topic by keyword, or play the 'trivia' game."
+    ],
+    "what information are available on chatbot": [
+        "I know about Ostfalia student life, Python, and tech topics. Type 'python', 'chatbot', 'weather', 'personal' or 'lecture hall'."
+    ],
+    "where is lecturing hall xxx": [
+        "Please check the campus map on the Ostfalia website for the exact lecture hall."
+    ],
+}
 
 stored_questions = {}
 
@@ -150,7 +184,7 @@ keyword_map = {
         "where is lecturing hall xxx located?",
         "how do i reach lecturing hall xxx?"
     ]
-    
+
 }
 trivia_questions = [
     {
@@ -267,6 +301,14 @@ def normalize_question(q):
     q = re.sub(r'\s+', ' ', q)
     return q
 
+def normalize_variants():
+    """Store variant keys and targets in the same normalized form used for lookups."""
+    items = list(question_variants.items())
+    question_variants.clear()
+    for variant, canonical in items:
+        question_variants[normalize_question(variant)] = normalize_question(canonical)
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Chatbot CLI")
 
@@ -286,7 +328,7 @@ def parse_args():
                         help="Remove an answer from a question, or remove a question entirely (requires --question, optional --answer).")
     parser.add_argument("--answer", type=str,
                         help="The answer to add or remove (used with --add or --remove).")
-    parser.add_argument("--log", action="store_true", 
+    parser.add_argument("--log", action="store_true",
                         help="Enable writing actions to chatbot.log file.")
     parser.add_argument("--loglevel", type=str, choices=["INFO", "WARNING"],
                         help="Logging level for chatbot.log (default: WARNING)")
@@ -309,7 +351,7 @@ def get_all_questions():
     return all_q
 
 def add_question(q, a, args):
-    
+
     q = normalize_question(q)
     new_answers = [a] if isinstance(a, str) else a
 
@@ -325,7 +367,6 @@ def add_question(q, a, args):
     save_questions()
     print(f"Updated stored_questions: '{q}' → {stored_questions[q]}")
 
-    # ✅ Add logging here
     if args.log:
         logging.info(f"Added answer '{a}' to question '{q}'")
 
@@ -348,7 +389,6 @@ def remove_answer(question, answer, args):
         print(f"Question '{q}' not found.")
 
 
-
 def remove_question(question, args):
     q = normalize_question(question)
     if q in stored_questions:
@@ -359,7 +399,6 @@ def remove_question(question, args):
             logging.info(f"Removed entire question '{q}'")
     else:
         print(f"Question '{q}' not found.")
-
 
 
 def checking_question(compound_question,args):
@@ -394,7 +433,6 @@ def checking_question(compound_question,args):
             logging.warning(f"Unrecognized question: '{compound_question}'")
 
 
-
 def print_trivia_question(qidx):
     q = trivia_questions[qidx]
     print(format_message("Bot", f"\nQ: {q['question']}"))
@@ -423,13 +461,12 @@ def interactive(args):
         stop_event.set()
         temp_thread.join()
         if SENSE_HAT_AVAILABLE:
-         sense.clear()
+            sense.clear()
 
         if user_input == "bye":
             print(format_message("Bot", "Goodbye!"))
             break
 
-   
 
         # == TRIVIA GAME HANDLING ==
         if user_input == "trivia":
@@ -484,7 +521,7 @@ def interactive(args):
                 print_trivia_question(qidx)
             continue
 
-        # ========== (existing code below) ==========
+        # == KEYWORD MENU AND NORMAL QUESTIONS ==
         if state == "awaiting_selection" and current_keyword:
             if user_input.isdigit():
                 choice = int(user_input) - 1
@@ -618,23 +655,20 @@ def import_questions_from_file(filepath, filetype, args):
         if args.log:
             logging.info(f"Imported {imported_count} question(s) from '{filepath}'.")
 
-    
+
     except Exception as e:
         print(f"❌ Unexpected error during import: {e}")
         if args.log:
             logging.warning(f"Unexpected error during import: {e}")
 
 
-    
-
-...
-
 def main():
     global stored_questions
     args = parse_args()
+    normalize_variants()
     load_questions()
 
-    # ✅ Setup logging if enabled
+    # Set up logging if enabled
     if args.log:
         log_level = logging.WARNING  # default
         if args.loglevel == "INFO":
@@ -650,14 +684,14 @@ def main():
 
     entered_command = False
 
-    if args.add:                                 
+    if args.add:
         entered_command = True
         if args.question and args.answer:
             add_question(args.question, args.answer, args)
         else:
             print("❌ Error: --add requires both --question and --answer")
 
-    elif args.remove:                            
+    elif args.remove:
         entered_command = True
         if args.question and args.answer:
             remove_answer(args.question, args.answer, args)
@@ -666,16 +700,16 @@ def main():
         else:
             print("❌ Error: --remove requires at least --question")
 
-    elif args.list_questions:                        
+    elif args.list_questions:
         entered_command = True
         list_questions(get_all_questions())
         list_question_variants(question_variants)
 
-    elif args.import_questions and args.filetype and args.filepath:     
+    elif args.import_questions and args.filetype and args.filepath:
         entered_command = True
         import_questions_from_file(args.filepath, args.filetype, args)
 
-    elif args.question and not args.add and not args.remove:            
+    elif args.question and not args.add and not args.remove:
         entered_command = True
         checking_question(args.question, args)
 
